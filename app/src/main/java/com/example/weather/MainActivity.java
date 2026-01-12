@@ -1,10 +1,12 @@
 package com.example.weather;
 
 import android.os.Bundle;
+import android.util.Log;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.activity.EdgeToEdge;
 import androidx.appcompat.app.AppCompatActivity;
@@ -14,6 +16,8 @@ import androidx.core.view.WindowInsetsCompat;
 
 import com.google.gson.Gson;
 
+import org.w3c.dom.Text;
+
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
@@ -22,91 +26,64 @@ import java.net.HttpURLConnection;
 import java.net.MalformedURLException;
 import java.net.URL;
 
+import retrofit2.Call;
+import retrofit2.Callback;
+import retrofit2.Response;
+
 public class MainActivity extends AppCompatActivity {
+    private static final String API_KEY = BuildConfig.WEATHER_API_KEY;
+    private TextView textWeather;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
 
-        EditText editTextCity = findViewById(R.id.editTextCity);
-        Button searchButton = findViewById(R.id.buttonSearch);
-        TextView viewWeather = findViewById(R.id.textViewResult);
+        setupWeatherUI();
+    }
 
-        searchButton.setOnClickListener(v -> {
-            String city = editTextCity.getText().toString();
+    private void setupWeatherUI() {
+        EditText editCity = findViewById(R.id.editCity);
+        Button btnFetchWeather = findViewById(R.id.btnFetchWeather);
+        textWeather = findViewById(R.id.textWeather);
 
-            fetchWeather(city, new WeatherCallback() {
-                @Override
-                public void onSuccess(WeatherResponse weather) {
-                    saveToDatabase(weather, new SaveCallback() {
-                        @Override
-                        public void onSuccess() {
-                            sendLog("weather_fetched_for_" + city, new LogCallback() {
-                                @Override
-                                public void onSuccess() {
-                                    String result = weather.name + ": " +
-                                            weather.weather[0].description + " " +
-                                            weather.main.temp + "℃\n" +
-                                            "湿度: " + weather.main.humidity + "%";
-                                    viewWeather.setText(result);
-                                }
+        btnFetchWeather.setOnClickListener(v -> {
+            String city = editCity.getText().toString();
 
-                                @Override
-                                public void onError(Exception e) {
-                                    viewWeather.setText("ログ送信エラー: " + e.getMessage());
-                                }
-                            });
-                        }
+            if (city.isEmpty()) {
+                Toast.makeText(this, "都市名を入力してください", Toast.LENGTH_SHORT).show();
+                return;
+            }
 
-                        @Override
-                        public void onError(Exception e) {
-                            viewWeather.setText("保存エラー: " + e.getMessage());
-                        }
-                    });
-                }
-
-                @Override
-                public void onError(Exception e) {
-                    viewWeather.setText("天気取得エラー: " + e.getMessage());
-                }
-            });
+            fetchWeather(city);
         });
     }
 
-    private void fetchWeather(String city, WeatherCallback callback) {
-        new Thread(() -> {
-            try {
-                String apiKey = "";
-                String urlString = "https://api.openweathermap.org/data/2.5/weather?q="
-                        + city + "&appid=" + apiKey + "&units=metric&lang=ja";
-                URL url = new URL(urlString);
+    private void fetchWeather(String city) {
+        textWeather.setText("読み込み中...");
 
-                HttpURLConnection conn = (HttpURLConnection) url.openConnection();
-                conn.setRequestMethod("GET");
+        WeatherApi api = RetrofitClient.getWeatherApi();
 
-                BufferedReader reader = new BufferedReader(
-                        new InputStreamReader(conn.getInputStream())
-                );
-
-                StringBuilder response = new StringBuilder();
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    response.append(line);
+        Call<WeatherResponse> call = api.getWeather(city, API_KEY, "ja");
+        call.enqueue(new Callback<WeatherResponse>() {
+            @Override
+            public void onResponse(Call<WeatherResponse> call, Response<WeatherResponse> response) {
+                if (response.isSuccessful() && response.body() != null) {
+                    WeatherResponse weather = response.body();
+                    textWeather.setText(weather.toString());
+                    Log.d("Weather", "成功: " + weather.toString());
+                } else {
+                    textWeather.setText("エラー：　" + response.code() + response.message());
+                    Log.e("Weather", "HTTPエラー：　" + response.code());
                 }
-                reader.close();
-
-                Gson gson = new Gson();
-                WeatherResponse weather = gson.fromJson(response.toString(), WeatherResponse.class);
-
-                // UI更新（メインスレッドに戻す）
-                runOnUiThread(() -> callback.onSuccess(weather));
-
-            } catch (Exception e) {
-                runOnUiThread(() -> callback.onError(e));
-                e.printStackTrace();
             }
-        }).start();
+
+            @Override
+            public void onFailure(Call<WeatherResponse> call, Throwable t) {
+                textWeather.setText("エラー: " + t.getMessage());
+                Log.e("Weather", "通信失敗", t);
+            }
+        });
     }
 
     private void saveToDatabase(WeatherResponse weather, SaveCallback callback) {
