@@ -3,4 +3,8 @@
     <string name="city_hint">都市名を入力（例: Tokyo）</string>
     <string name="fetch_weather_btn">天気を取得</string>
     <string name="view_weather">ここに天気情報が表示されます</string>
+    <string name="error_empty_city">都市名を入力してください</string>
+    <string name="error_fetch_weather">エラー: %1$s</string>
+    <string name="loading">読み込み中...</string>
+    <string name="error_text_message">都市名を取得できませんでした。正しい都市名を入力してください</string>
 </resources>
